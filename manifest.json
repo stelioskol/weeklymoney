@@ -1,14 +1,14 @@
 {
   "name": "Έξοδα",
   "short_name": "Έξοδα",
-  "description": "Τα έξοδά μου και η αποταμίευση του μήνα",
+  "description": "Προσθέτω ποσά με ένα πάτημα και βλέπω τα έξοδα της μέρας και του μήνα",
   "lang": "el",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f1ff",
-  "theme_color": "#f6f1ff",
+  "background_color": "#f5f7fb",
+  "theme_color": "#f5f7fb",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},

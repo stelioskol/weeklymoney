@@ -1,0 +1,67 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const M = require('../money.js');
+const today = new Date(2026, 11, 10, 12);
+const fresh = () => M.migrate(null, today);
+
+test('preserves old entries, quantities, categories and source data while migrating income', () => {
+  const old = { cat: [{id:'coffee',n:'Καφές',p:2.5}], inc:600, goal:100, x:{'2026-11-30':[{id:'old',i:'coffee',n:'Καφές',e:'☕',p:2.5,q:3}]} };
+  const original = JSON.stringify(old);
+  const next = M.migrate(old, today);
+  assert.equal(M.dayTotal(next, '2026-11-30'), 750);
+  assert.deepEqual(next.x, old.x);
+  assert.deepEqual(next.cat, old.cat);
+  assert.equal(next.goal, 100);
+  assert.equal(JSON.stringify(old), original);
+  assert.deepEqual(next.incomeByMonth, {'2026-11':600,'2026-12':600});
+  assert.deepEqual(M.migrate(next, today), next);
+});
+
+test('adds exact cents and persists through JSON reload without rounding drift', () => {
+  let state = fresh();
+  [200,50,500,...Array(100).fill(10)].forEach((amount, i) => { state = M.addExpense(state, '2026-12-10', amount, String(i), '2026-12-10T12:00:00Z'); });
+  assert.equal(M.dayTotal(state, '2026-12-10'), 1750);
+  assert.equal(M.dayTotal(M.migrate(JSON.parse(JSON.stringify(state)), today), '2026-12-10'), 1750);
+});
+
+test('monthly totals include only the selected month and income changes stay in that month', () => {
+  let state = fresh();
+  state = M.addExpense(state, '2026-11-30', 1000, 'a', '');
+  state = M.addExpense(state, '2026-12-01', 750, 'b', '');
+  state = M.addExpense(state, '2026-12-31', 250, 'c', '');
+  state = M.setIncome(state, '2026-11', 40000);
+  state = M.setIncome(state, '2026-12', 50000);
+  assert.deepEqual(M.monthStats(state,'2026-12'), {spent:1000,hasIncome:true,income:50000,remaining:49000});
+  assert.equal(M.monthStats(state,'2026-11').income,40000);
+  assert.equal(M.monthStats(state,'2027-01').hasIncome,false);
+});
+
+test('no saving goal or forecast is deducted from the actual remainder', () => {
+  let state = M.migrate({inc:500,goal:200,cat:[],x:{}},today);
+  state = M.addExpense(state, '2026-12-10', 10000, 'a', '');
+  assert.equal(M.monthStats(state,'2026-12').remaining,40000);
+  state = M.setIncome(state,'2026-12',0);
+  assert.equal(M.monthStats(state,'2026-12').remaining,-10000);
+  assert.equal(M.monthStats(state,'2026-12').hasIncome,true);
+  state = M.setIncome(state,'2026-12',null);
+  assert.equal(M.monthStats(state,'2026-12').remaining,null);
+});
+
+test('removing a legacy grouped expense removes the whole selected row and nothing else', () => {
+  const state = M.migrate({inc:0,x:{'2026-12-10':[{id:'a',p:2.5,q:3},{id:'b',p:5,q:1}]}},today);
+  const next = M.removeExpense(state,'2026-12-10','a');
+  assert.equal(M.dayTotal(next,'2026-12-10'),500);
+  assert.equal(M.dayTotal(state,'2026-12-10'),1250);
+  assert.equal(next.x['2026-12-10'][0].id,'b');
+});
+
+test('invalid saved data is rejected instead of silently discarded', () => {
+  for (const raw of [[],{}, {x:[]}, {x:{'2026-02-31':[]}}, {x:{'2026-12-10':[{id:'a',p:-1,q:1}]}}, {x:{'2026-12-10':[{id:'a',p:2,q:NaN}]}}, {version:2,x:{},incomeByMonth:{'2026-13':50}}]) assert.throws(() => M.migrate(raw,today));
+  for (const amount of [-1,0,Infinity,NaN,0.5]) assert.throws(() => M.addExpense(fresh(),'2026-12-10',amount,'a',''));
+});
+
+test('month navigation clamps month-end dates, including leap years', () => {
+  assert.equal(M.dateKey(M.shiftMonth(new Date(2026,0,31,12),1)),'2026-02-28');
+  assert.equal(M.dateKey(M.shiftMonth(new Date(2024,0,31,12),1)),'2024-02-29');
+  assert.equal(M.dateKey(M.shiftMonth(new Date(2026,11,10,12),1)),'2027-01-10');
+});
