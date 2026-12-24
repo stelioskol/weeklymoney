@@ -145,10 +145,19 @@
       </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2>${activeTap ? '<button class="textbtn" data-action="split">Νέα καταγραφή</button>' : '<span>Με ένα πάτημα</span>'}</div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
       </div><div class="right">${monthSummary()}${history()}</div></div>`;
   }
+  const PALETTE = 'weeklymoney-calendar-color';
+  let violet = false;
+  try { violet = localStorage.getItem(PALETTE) === 'violet'; } catch { /* use mint */ }
   function monthView() {
     const mk = M.monthKey(current), s = M.monthStats(state, mk);
     const first = new Date(current.getFullYear(), current.getMonth(), 1, 12);
     const days = new Date(current.getFullYear(), current.getMonth() + 1, 0).getDate();
+    const limit = s.hasIncome ? Math.round(s.income / days) : null;
+    const legend = limit === null
+      ? '<button class="textbtn" data-action="income">Όρισε χρήματα μήνα για να δεις τα χρώματα</button>'
+      : `<div class="cal-key"><span>Ημερήσιο όριο <b>${money(limit)}</b></span>
+          <div><span class="within">Εντός ορίου</span><span class="above">Πάνω από το όριο</span></div>
+          <button class="palette" data-action="palette">Αλλαγή σε ${violet ? 'πράσινο' : 'μωβ'} ⇄</button></div>`;
     const offset = (first.getDay() + 6) % 7;
     const count = Math.ceil((offset + days) / 7) * 7;
     let cells = ['Δευ', 'Τρι', 'Τετ', 'Πεμ', 'Παρ', 'Σαβ', 'Κυρ'].map(d => `<span class="weekday">${d}</span>`).join('');
@@ -156,10 +165,12 @@
       const date = new Date(current.getFullYear(), current.getMonth(), 1 - offset + i, 12);
       const key = M.dateKey(date), spent = M.dayTotal(state, key);
       const label = date.toLocaleDateString('el-GR', { day: 'numeric', month: 'long', year: 'numeric' });
-      cells += `<button class="cell${M.monthKey(date) !== mk ? ' outside' : ''}${spent ? ' has-expense' : ''}${key === todayKey ? ' is-today' : ''}" data-action="open" data-date="${key}" aria-label="${label}, έξοδα ${money(spent)}" ${key === todayKey ? 'aria-current="date"' : ''}><span class="day-number">${date.getDate()}</span><span class="day-spent">${spent ? compact(spent) : '—'}</span></button>`;
+      const tone = spent && limit !== null && M.monthKey(date) === mk
+        ? (spent > limit ? 'above' : 'within') : '';
+      cells += `<button class="cell ${tone}${M.monthKey(date) !== mk ? ' outside' : ''}${spent ? ' has-expense' : ''}${key === todayKey ? ' is-today' : ''}" data-action="open" data-date="${key}" aria-label="${label}, έξοδα ${money(spent)}${tone ? (tone === 'above' ? ', πάνω από το όριο' : ', εντός ορίου') : ''}" ${key === todayKey ? 'aria-current="date"' : ''}><span class="day-number">${date.getDate()}</span><span class="day-spent">${spent ? compact(spent) : '—'}</span></button>`;
     }
     const activeDays = Object.keys(state.x).filter(k => k.startsWith(mk) && (state.x[k] || []).length).length;
-    return `<div class="grid month-grid"><div class="left"><section class="hero month-hero" aria-label="Μηνιαίο σύνολο"><div class="hero-top"><h2 class="eyebrow">Έξοδα μήνα</h2><span class="hero-tag">${current.getFullYear()}</span></div><div class="total">${heroAmount(s.spent)}</div><div class="hero-bottom"><span>${activeDays} ${activeDays === 1 ? 'ημέρα' : 'ημέρες'} με καταχωρίσεις</span><span>${days} ημέρες</span></div></section>${monthSummary()}</div><div class="right"><section class="panel calendar-panel" aria-label="Ημερολόγιο μήνα"><div class="panel-title"><h2>Το ημερολόγιό σου</h2></div><div class="calendar">${cells}</div><p class="calendar-tip">Πάτησε μια ημέρα για να δεις ή να προσθέσεις τα έξοδά της.</p></section></div></div>`;
+    return `<div class="grid month-grid"><div class="left"><section class="hero month-hero" aria-label="Μηνιαίο σύνολο"><div class="hero-top"><h2 class="eyebrow">Έξοδα μήνα</h2><span class="hero-tag">${current.getFullYear()}</span></div><div class="total">${heroAmount(s.spent)}</div><div class="hero-bottom"><span>${activeDays} ${activeDays === 1 ? 'ημέρα' : 'ημέρες'} με καταχωρίσεις</span><span>${days} ημέρες</span></div></section>${monthSummary()}</div><div class="right"><section class="panel calendar-panel ${violet ? 'violet' : ''}" aria-label="Ημερολόγιο μήνα"><div class="panel-title"><h2>Το ημερολόγιό σου</h2></div><div class="calendar">${cells}</div>${legend}<p class="calendar-tip">Πάτησε μια ημέρα για να δεις ή να προσθέσεις τα έξοδά της.</p></section></div></div>`;
   }
   function render() {
     const focused = document.activeElement?.closest('[data-action]');
@@ -302,6 +313,12 @@
     const action = button.dataset.action;
     if (action === 'category') chooseCategory(button.dataset.id);
     if (action === 'amount') add(Number(button.dataset.cents), true);
+    if (action === 'palette') {
+      violet = !violet;
+      try { localStorage.setItem(PALETTE, violet ? 'violet' : 'mint'); }
+      catch { notice('Το χρώμα άλλαξε μόνο για αυτή τη φορά.'); }
+      render();
+    }
     if (action === 'split') { endTaps(); render(); toast('Το επόμενο ποσό θα μπει σε νέα καταγραφή.', false); }
     if (action === 'undo') undo();
     if (action === 'remove') remove(button.dataset.id);
