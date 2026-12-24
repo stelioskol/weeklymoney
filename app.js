@@ -288,7 +288,7 @@
   }
   function openSettings() {
     keypad = null;
-    openModal(`${sheetHead('Ρυθμίσεις')}<p>Απλά ποσά, μέρα με τη μέρα.</p>${loadFailed ? '' : `<button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}<button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button><p>Οι καταχωρίσεις μένουν σε αυτόν τον browser. Δεν συγχρονίζονται αυτόματα με άλλες συσκευές.</p>`);
+    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 10</p>${loadFailed ? '' : `<button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}<button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button><p>Οι καταχωρίσεις μένουν σε αυτόν τον browser. Δεν συγχρονίζονται αυτόματα με άλλες συσκευές.</p>`);
   }
   function exportData() {
     let data;
@@ -387,7 +387,7 @@
   });
   $('preview-banner').hidden = !document.querySelector('meta[name="app-preview"]');
   load(); render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
     // Saving remains available even if offline caching is unsupported.
   });
 })();
