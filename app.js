@@ -142,7 +142,7 @@
     return `<div class="grid"><div class="left"><section class="hero" aria-label="Ημερήσιο σύνολο">
       <div class="hero-top"><h2 class="eyebrow">${key === todayKey ? 'Σήμερα ξόδεψες' : 'Έξοδα ημέρας'}</h2><span class="hero-tag">${current.toLocaleDateString('el-GR', { weekday: 'long' })}</span></div>
       <div class="total" data-testid="day-total">${heroAmount(total)}</div><div class="hero-bottom"><span>${entries.length ? `${entries.length} ${entries.length === 1 ? 'προσθήκη' : 'προσθήκες'}` : 'Κάθε πάτημα προσθέτει το ποσό.'}</span><button data-action="undo" ${latest && latest.key === key ? '' : 'disabled'}>${icons.undo}Αναίρεση</button></div>
-      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2><span>Με ένα πάτημα</span></div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
+      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2>${activeTap ? '<button class="textbtn" data-action="split">Νέα καταγραφή</button>' : '<span>Με ένα πάτημα</span>'}</div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
       </div><div class="right">${monthSummary()}${history()}</div></div>`;
   }
   function monthView() {
@@ -180,16 +180,37 @@
   function freshDay() {
     const newKey = M.dateKey(new Date());
     if (newKey !== todayKey) {
+      endTaps();
       if (M.dateKey(current) === todayKey) current = new Date(`${newKey}T12:00:00`);
       todayKey = newKey;
       render();
     }
   }
-  function add(amount) {
+  // Only an entry created in this active sequence may be extended.
+  const TAP_WINDOW = 30000;
+  let activeTap = null, tapTimer;
+  function endTaps() {
+    clearTimeout(tapTimer);
+    activeTap = null;
+  }
+  function continueTaps(key, id) {
+    endTaps();
+    activeTap = { key, id, until: Date.now() + TAP_WINDOW };
+    tapTimer = setTimeout(() => { endTaps(); render(); }, TAP_WINDOW);
+  }
+  function add(amount, quick = false) {
     freshDay();
-    const key = M.dateKey(current), id = crypto.randomUUID();
-    if (!commit(M.addExpense(state, key, amount, id, new Date().toISOString(), selected))) return false;
-    undoStack.push({ kind: 'add', key, id });
+    const key = M.dateKey(current);
+    const last = state.x[key]?.at(-1);
+    const merge = quick && activeTap?.key === key && activeTap.until > Date.now()
+      && last && last.id === activeTap.id && M.categoryOf(last).id === selected;
+    const id = merge ? last.id : crypto.randomUUID();
+    const next = merge ? M.increaseExpense(state, key, id, amount)
+      : M.addExpense(state, key, amount, id, new Date().toISOString(), selected);
+    if (!commit(next)) return false;
+    if (quick) continueTaps(key, id);
+    else endTaps();
+    undoStack.push(merge ? { kind: 'increase', key, id, previous: last.p } : { kind: 'add', key, id });
     undoStack = undoStack.slice(-50);
     render(); toast(`+${money(amount)} · σύνολο ${money(M.dayTotal(state, key))}`);
     return true;
@@ -199,6 +220,7 @@
     if (index < 0) return;
     const entry = entries[index];
     if (!commit(M.removeExpense(state, key, id))) return;
+    endTaps();
     undoStack.push({ kind: 'remove', key, entry, index }); undoStack = undoStack.slice(-50);
     render(); toast(`Αφαιρέθηκαν ${money(M.cents(entry.p) * entry.q)}`);
   }
@@ -207,11 +229,17 @@
     if (!action) return;
     let next;
     if (action.kind === 'add') next = M.removeExpense(state, action.key, action.id);
-    else {
+    else if (action.kind === 'increase') {
+      next = JSON.parse(JSON.stringify(state));
+      const entry = next.x[action.key]?.find(e => e.id === action.id);
+      if (!entry) return;
+      entry.p = action.previous;
+    } else {
       next = JSON.parse(JSON.stringify(state));
       (next.x[action.key] ||= []).splice(action.index, 0, action.entry);
     }
     if (!commit(next)) return;
+    if (action.kind !== 'increase') endTaps();
     undoStack.pop(); render(); toast('Η τελευταία αλλαγή αναιρέθηκε.', false);
   }
   function sheetHead(title) { return `<div class="sheet-head"><h2 id="modal-title">${title}</h2><button class="iconbtn" data-modal="close" aria-label="Κλείσιμο">${icons.close}</button></div>`; }
@@ -263,6 +291,7 @@
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
   function navigate(offset) {
+    endTaps();
     freshDay();
     if (view === 'day') current.setDate(current.getDate() + offset);
     else current = M.shiftMonth(current, offset);
@@ -272,17 +301,18 @@
     const button = event.target.closest('[data-action]'); if (!button || loadFailed) return;
     const action = button.dataset.action;
     if (action === 'category') chooseCategory(button.dataset.id);
-    if (action === 'amount') add(Number(button.dataset.cents));
+    if (action === 'amount') add(Number(button.dataset.cents), true);
+    if (action === 'split') { endTaps(); render(); toast('Το επόμενο ποσό θα μπει σε νέα καταγραφή.', false); }
     if (action === 'undo') undo();
     if (action === 'remove') remove(button.dataset.id);
     if (action === 'income') openKeypad('income');
     if (action === 'other') openKeypad('expense');
     if (action === 'open') { current = new Date(`${button.dataset.date}T12:00:00`); view = 'day'; render(); window.scrollTo({ top: 0 }); }
   });
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); view = button.dataset.view; render(); }));
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); endTaps(); view = button.dataset.view; render(); }));
   $('previous').onclick = () => navigate(-1);
   $('next').onclick = () => navigate(1);
-  $('today').onclick = () => { todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
+  $('today').onclick = () => { endTaps(); todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
   $('settings').onclick = openSettings;
   $('undo-toast').onclick = undo;
   $('sheet').addEventListener('click', event => {
@@ -290,6 +320,7 @@
     if (button.dataset.key) { pressKey(button.dataset.key); return; }
     const action = button.dataset.modal;
     if (action === 'category') {
+      endTaps();
       const category = button.dataset.category;
       if (editing) {
         if (!commit(M.categorize(state, editing.key, editing.id, category))) return;
@@ -332,14 +363,16 @@
       event.preventDefault(); pressKey(event.key === 'Backspace' ? 'back' : event.key === '.' ? ',' : event.key);
     }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) freshDay(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) endTaps(); else { freshDay(); render(); } });
   setInterval(freshDay, 30000);
   window.addEventListener('storage', event => {
     if (event.key === CATEGORY_KEY || event.key === null) {
+      endTaps();
       selected = M.categoryOf({ category: event.newValue }).id;
       if (event.key === CATEGORY_KEY) { render(); return; }
     }
     if (event.key === STORAGE || event.key === null) {
+      endTaps();
       load(); undoStack = []; $('toast').hidden = true; $('modal').close(); render();
       if (!loadFailed) notice('Οι καταχωρίσεις ενημερώθηκαν από άλλη καρτέλα.');
     }

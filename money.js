@@ -74,6 +74,16 @@
     (next.x[key] ||= []).push({ id, n: 'Έξοδο', e: '', p: amount / 100, q: 1, addedAt: time, ...(category === "none" ? {} : { category }) });
     return next;
   }
+  function increaseExpense(state, key, id, amount) {
+    const next = JSON.parse(JSON.stringify(state));
+    const entry = next.x[key]?.at(-1);
+    if (!entry || entry.id !== id || entry.q !== 1 || !Number.isSafeInteger(amount) || amount <= 0)
+      throw new Error('Invalid expense increment');
+    const total = cents(entry.p) + amount;
+    if (!Number.isSafeInteger(total)) throw new Error('Invalid total');
+    entry.p = total / 100;
+    return next;
+  }
   function removeExpense(state, key, id) {
     const next = JSON.parse(JSON.stringify(state));
     next.x[key] = (next.x[key] || []).filter(e => e.id !== id);
@@ -91,7 +101,7 @@
     target.setDate(Math.min(date.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
     return target;
   }
-  const api = { categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, removeExpense, setIncome, shiftMonth };
+  const api = { categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, increaseExpense, removeExpense, setIncome, shiftMonth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoneyModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

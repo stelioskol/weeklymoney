@@ -205,3 +205,4 @@ button.entry-info { text-align: left; background: none; border: none; padding: 0
   .category-picker, .distribution li { font-size: 13px; gap: 5px; }
   .distribution li strong { min-width: auto; }
 }
+.panel-title:has(+ .category-picker) { min-height: 44px; }

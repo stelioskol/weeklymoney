@@ -82,3 +82,14 @@ test('monthly categories include old quantities and exclude other months without
   assert.equal(JSON.stringify(state), saved);
   assert.deepEqual(totals(fresh()), []);
 });
+
+test('successive taps update only the last expense and keep cents exact', () => {
+  const day = '2026-12-24';
+  const start = M.addExpense(fresh(), day, 500, 'd', 'time', 'delivery');
+  const combined = M.increaseExpense(start, day, 'd', 200);
+  assert.deepEqual(combined.x[day], [{...start.x[day][0], p:7}]);
+  assert.equal(start.x[day][0].p, 5);
+  assert.equal(M.breakdown(combined, '2026-12')[0].amount, 700);
+  assert.equal(M.dayTotal(M.increaseExpense(combined, day, 'd', 50), day), 750);
+  assert.throws(() => M.increaseExpense(start, day, 'other', 100));
+});
