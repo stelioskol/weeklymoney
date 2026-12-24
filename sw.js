@@ -1,5 +1,5 @@
 const PREFIX = `weeklymoney:${self.registration.scope}:`;
-const CACHE = PREFIX + 'categories-v4';
+const CACHE = PREFIX + 'categories-v5';
 const FILES = ['./', './index.html', './style.css', './money.js', './app.js', './manifest.json', './icon.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

@@ -87,14 +87,20 @@
       <p class="balance-caption">${balanceNote}</p>` : `<div class="income-prompt"><p>Πρόσθεσε τα χρήματα που έχεις για αυτόν τον μήνα, αν θέλεις να βλέπεις και τι απομένει.</p><button class="textbtn" data-action="income">Ορισμός χρημάτων μήνα</button></div>`}
     </section>`;
   }
+  const CATEGORY_KEY = 'weeklymoney-selected-category';
   let selected = 'none', editing = null;
+  try {
+    selected = M.categoryOf({ category: localStorage.getItem(CATEGORY_KEY) }).id;
+  } catch {
+    // The expense loader handles unavailable storage.
+  }
   const dot = category => `<i class="cat-dot" style="background:${category.color}" aria-hidden="true"></i>`;
   function chooseCategory(id) {
     const key = M.dateKey(current);
     editing = id === undefined ? null : { key, id };
     const active = editing ? M.categoryOf(state.x[key].find(e => e.id === id)).id : selected;
     openModal(`${sheetHead('Κατηγορία εξόδου')}
-      <p>${editing ? 'Αλλάζει μόνο η κατηγορία της καταχώρισης.' : 'Ισχύει για την επόμενη προσθήκη ποσού.'}</p>
+      <p>${editing ? 'Αλλάζει μόνο η κατηγορία της καταχώρισης.' : 'Η επιλογή μένει ενεργή μέχρι να την αλλάξεις.'}</p>
       <div class="choices">${M.categories.map(c => `<button data-modal="category" data-category="${c.id}" aria-pressed="${c.id === active}">${dot(c)}${c.label}</button>`).join('')}</div>`);
   }
   function analysisView() {
@@ -175,7 +181,7 @@
     const newKey = M.dateKey(new Date());
     if (newKey !== todayKey) {
       if (M.dateKey(current) === todayKey) current = new Date(`${newKey}T12:00:00`);
-      selected = 'none'; todayKey = newKey;
+      todayKey = newKey;
       render();
     }
   }
@@ -183,7 +189,6 @@
     freshDay();
     const key = M.dateKey(current), id = crypto.randomUUID();
     if (!commit(M.addExpense(state, key, amount, id, new Date().toISOString(), selected))) return false;
-    selected = 'none';
     undoStack.push({ kind: 'add', key, id });
     undoStack = undoStack.slice(-50);
     render(); toast(`+${money(amount)} · σύνολο ${money(M.dayTotal(state, key))}`);
@@ -259,7 +264,6 @@
   }
   function navigate(offset) {
     freshDay();
-    selected = 'none';
     if (view === 'day') current.setDate(current.getDate() + offset);
     else current = M.shiftMonth(current, offset);
     $('toast').hidden = true; render();
@@ -275,10 +279,10 @@
     if (action === 'other') openKeypad('expense');
     if (action === 'open') { current = new Date(`${button.dataset.date}T12:00:00`); view = 'day'; render(); window.scrollTo({ top: 0 }); }
   });
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); selected = 'none'; view = button.dataset.view; render(); }));
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); view = button.dataset.view; render(); }));
   $('previous').onclick = () => navigate(-1);
   $('next').onclick = () => navigate(1);
-  $('today').onclick = () => { selected = 'none'; todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
+  $('today').onclick = () => { todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
   $('settings').onclick = openSettings;
   $('undo-toast').onclick = undo;
   $('sheet').addEventListener('click', event => {
@@ -289,7 +293,14 @@
       const category = button.dataset.category;
       if (editing) {
         if (!commit(M.categorize(state, editing.key, editing.id, category))) return;
-      } else selected = category;
+      } else {
+        selected = category;
+        try {
+          localStorage.setItem(CATEGORY_KEY, selected);
+        } catch {
+          notice('Η επιλογή κατηγορίας θα ισχύει μόνο μέχρι να κλείσεις την εφαρμογή.');
+        }
+      }
       $('modal').close();
       render();
       announce('Κατηγορία · ' + M.categoryOf({ category }).label);
@@ -324,6 +335,10 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) freshDay(); });
   setInterval(freshDay, 30000);
   window.addEventListener('storage', event => {
+    if (event.key === CATEGORY_KEY || event.key === null) {
+      selected = M.categoryOf({ category: event.newValue }).id;
+      if (event.key === CATEGORY_KEY) { render(); return; }
+    }
     if (event.key === STORAGE || event.key === null) {
       load(); undoStack = []; $('toast').hidden = true; $('modal').close(); render();
       if (!loadFailed) notice('Οι καταχωρίσεις ενημερώθηκαν από άλλη καρτέλα.');
