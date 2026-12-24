@@ -32,12 +32,37 @@
     state.version = 2;
     return state;
   }
-  const dayTotal = (state, key) => (state.x[key] || []).reduce((sum, e) => sum + cents(e.p) * e.q, 0);
+  const sourceOf = e => e.fromReserve === true ? 'reserve' : 'regular';
+  const matches = (entry, source) => source === 'all' || sourceOf(entry) === source;
+  const dayTotal = (state, key, source = 'all') => (state.x[key] || []).reduce(
+    (sum, e) => sum + (matches(e, source) ? cents(e.p) * e.q : 0), 0);
+  function setSource(state, key, id, source) {
+    const next = JSON.parse(JSON.stringify(state));
+    const entry = next.x[key]?.find(e => e.id === id);
+    if (!entry || !['regular','reserve'].includes(source)) throw new Error('Invalid source edit');
+    if (source === 'reserve') entry.fromReserve = true;
+    else delete entry.fromReserve;
+    return next;
+  }
+  function reserveStats(state, date) {
+    const month = monthKey(date), previous = monthKey(shiftMonth(date, -1));
+    const totals = { month: 0, previous: 0, year: 0, lifetime: 0 };
+    for (const key of Object.keys(state.x)) {
+      const amount = dayTotal(state, key, 'reserve');
+      if (key.startsWith(month)) totals.month += amount;
+      if (key.startsWith(previous)) totals.previous += amount;
+      if (key.slice(0,4) === month.slice(0,4) && key.slice(0,7) <= month) totals.year += amount;
+      totals.lifetime += amount;
+    }
+    return totals;
+  }
   function monthStats(state, key) {
     const spent = Object.keys(state.x).filter(k => k.slice(0, 7) === key).reduce((sum, k) => sum + dayTotal(state, k), 0);
+    const reserve = Object.keys(state.x).filter(k => k.startsWith(key)).reduce((sum, k) => sum + dayTotal(state, k, 'reserve'), 0);
+    const regular = spent - reserve;
     const hasIncome = Object.prototype.hasOwnProperty.call(state.incomeByMonth, key);
     const income = hasIncome ? cents(state.incomeByMonth[key]) : null;
-    return { spent, hasIncome, income, remaining: hasIncome ? income - spent : null };
+    return { spent, regular, reserve, hasIncome, income, remaining: hasIncome ? income - regular : null };
   }
   const categories = [
     ['coffee', 'Καφές', '#89bfff'], ['delivery', 'Ντελίβερι', '#f0ae66'],
@@ -48,11 +73,12 @@
     ['other', 'Άλλο', '#c2d8e6'], ['none', 'Χωρίς κατηγορία', '#77899e']
   ].map(([id, label, color]) => ({ id, label, color }));
   const categoryOf = entry => categories.find(c => c.id === entry.category) || categories.at(-1);
-  function breakdown(state, month) {
+  function breakdown(state, month, source = 'all') {
     const sums = new Map();
     for (const [date, entries] of Object.entries(state.x)) {
       if (date.slice(0, 7) !== month) continue;
       for (const entry of entries) {
+        if (!matches(entry, source)) continue;
         const category = categoryOf(entry);
         sums.set(category, (sums.get(category) || 0) + cents(entry.p) * entry.q);
       }
@@ -116,7 +142,7 @@
     for (const entries of Object.values(data.x)) {
       const ids = new Set();
       for (const entry of entries) {
-        if (ids.has(entry.id) || !entry.id || (entry.n != null && typeof entry.n !== 'string')
+        if ((entry.fromReserve !== undefined && typeof entry.fromReserve !== 'boolean') || ids.has(entry.id) || !entry.id || (entry.n != null && typeof entry.n !== 'string')
           || (entry.addedAt != null && typeof entry.addedAt !== 'string')
           || (entry.category != null && typeof entry.category !== 'string')) throw new Error('Invalid entry');
         ids.add(entry.id);
@@ -127,7 +153,7 @@
       throw new Error('Invalid or empty backup');
     return data;
   }
-  const api = { backupSummary, readBackup, categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, increaseExpense, removeExpense, setIncome, shiftMonth };
+  const api = { sourceOf, setSource, reserveStats, backupSummary, readBackup, categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, increaseExpense, removeExpense, setIncome, shiftMonth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoneyModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

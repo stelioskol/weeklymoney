@@ -76,14 +76,16 @@
     const s = M.monthStats(state, M.monthKey(current));
     const period = periodStatus();
     const remainderLabel = period === 'past' ? (s.remaining < 0 ? 'Υπέρβαση μήνα' : 'Περίσσεψαν') : (s.remaining < 0 ? 'Πάνω από τα διαθέσιμα' : 'Απομένουν');
-    const balanceNote = period === 'past' ? 'Με βάση τα χρήματα και τα έξοδα που καταχώρισες για αυτόν τον μήνα.' : 'Χρήματα μήνα μείον τα έξοδα που έχεις καταχωρίσει.';
+    const balanceNote = 'Το υπόλοιπο υπολογίζεται μόνο από τα έξοδα του μηνιάτικου.';
     return `<section class="panel month-summary" aria-label="Σύνοψη μήνα">
       <div class="section-heading"><h2>Ο μήνας σου</h2>${s.hasIncome ? '<button class="textbtn" data-action="income">Αλλαγή ποσού</button>' : ''}</div>
       <p class="month-heading">${titleMonth()}</p>
+      <div class="summary-row"><span>Έξοδα μηνιάτικου</span><strong>${money(s.regular)}</strong></div>
+      <div class="summary-row"><span>Έξοδα καβάτζας</span><strong>${money(s.reserve)}</strong></div>
       <div class="summary-row"><span>Συνολικά έξοδα</span><strong data-testid="month-spent">${money(s.spent)}</strong></div>
       ${s.hasIncome ? `<div class="summary-row"><span>Χρήματα μήνα</span><strong>${money(s.income)}</strong></div>
       <div class="summary-row balance"><span>${remainderLabel}</span><strong data-testid="month-balance">${money(Math.abs(s.remaining))}</strong></div>
-      ${s.income > 0 ? `<div class="progress" role="img" aria-label="Έχεις ξοδέψει ${Math.round(s.spent / s.income * 100)}% των χρημάτων του μήνα"><span style="width:${Math.min(100, s.spent / s.income * 100)}%"></span></div>` : ''}
+      ${s.income > 0 ? `<div class="progress" role="img" aria-label="Έχεις ξοδέψει ${Math.round(s.regular / s.income * 100)}% των χρημάτων του μήνα"><span style="width:${Math.min(100, s.regular / s.income * 100)}%"></span></div>` : ''}
       <p class="balance-caption">${balanceNote}</p>` : `<div class="income-prompt"><p>Πρόσθεσε τα χρήματα που έχεις για αυτόν τον μήνα, αν θέλεις να βλέπεις και τι απομένει.</p><button class="textbtn" data-action="income">Ορισμός χρημάτων μήνα</button></div>`}
     </section>`;
   }
@@ -95,19 +97,33 @@
     // The expense loader handles unavailable storage.
   }
   const dot = category => `<i class="cat-dot" style="background:${category.color}" aria-hidden="true"></i>`;
+  let filter = 'all';
+  const sources = { all: 'Όλα', regular: 'Μηνιάτικο', reserve: 'Καβάτζα' };
+  function sourceButtons(action, active) {
+    return `<div class="sources">${Object.entries(sources)
+      .filter(([id]) => action === 'filter' || id !== 'all')
+      .map(([id,label]) => `<button data-${action === 'filter' ? 'action' : 'modal'}="${action}" data-source="${id}" aria-pressed="${active === id}">${label}</button>`).join('')}</div>`;
+  }
   function chooseCategory(id) {
     const key = M.dateKey(current);
     editing = id === undefined ? null : { key, id };
     const active = editing ? M.categoryOf(state.x[key].find(e => e.id === id)).id : selected;
-    openModal(`${sheetHead('Κατηγορία εξόδου')}
-      <p>${editing ? 'Αλλάζει μόνο η κατηγορία της καταχώρισης.' : 'Η επιλογή μένει ενεργή μέχρι να την αλλάξεις.'}</p>
+    openModal(`${sheetHead(editing ? 'Επεξεργασία εξόδου' : 'Κατηγορία εξόδου')}
+      ${editing ? `<p>Πληρωμή από</p>${sourceButtons('source', M.sourceOf(state.x[key].find(e => e.id === id)))}<p>Κατηγορία</p>` : '<p>Η επιλογή μένει ενεργή μέχρι να την αλλάξεις.</p>'}
       <div class="choices">${M.categories.map(c => `<button data-modal="category" data-category="${c.id}" aria-pressed="${c.id === active}">${dot(c)}${c.label}</button>`).join('')}</div>`);
   }
   function analysisView() {
-    const rows = M.breakdown(state, M.monthKey(current));
+    const stats = M.reserveStats(state, current);
+    const periods = [['Επιλεγμένος μήνας',stats.month],['Προηγούμενος μήνας',stats.previous],
+      ['Από Ιανουάριο έως ' + titleMonth(),stats.year],['Από την πρώτη καταγραφή',stats.lifetime]];
+    return analysisChart() + `<section class="panel analysis"><h2>Έξοδα καβάτζας</h2>
+      ${periods.map(([label, amount]) => `<div class="summary-row"><span>${label}</span><strong>${money(amount)}</strong></div>`).join('')}</section>`;
+  }
+  function analysisChart() {
+    const rows = M.breakdown(state, M.monthKey(current), filter);
     const total = rows.reduce((sum, row) => sum + row.amount, 0);
-    const heading = '<h2>Έξοδα ανά κατηγορία</h2>';
-    if (!total) return `<section class="panel analysis">${heading}<p>Δεν υπάρχουν έξοδα για αυτόν τον μήνα.</p></section>`;
+    const heading = '<h2>Έξοδα ανά κατηγορία</h2>' + sourceButtons('filter', filter);
+    if (!total) return `<section class="panel analysis">${heading}<p>Δεν υπάρχουν έξοδα για αυτή την επιλογή τον συγκεκριμένο μήνα.</p></section>`;
     let running = 0;
     const stops = rows.map(row => {
       const start = running;
@@ -132,7 +148,7 @@
         const category = M.categoryOf(e);
         const label = e.addedAt ? category.label : (e.n || 'Παλιότερη καταχώριση');
         const stamp = e.addedAt && !Number.isNaN(Date.parse(e.addedAt)) ? new Date(e.addedAt).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : (e.q > 1 ? `${e.q} × ${money(M.cents(e.p))}` : 'Παλιότερη καταχώριση');
-        return `<li class="entry"><span class="entry-mark" aria-hidden="true">+</span><button class="entry-info" data-action="category" data-id="${escape(e.id)}" aria-label="Αλλαγή κατηγορίας · ${escape(label)} · ${money(total)}"><b>${escape(label)} ›</b><small>${e.addedAt ? "" : category.label + " · "}${escape(stamp)}</small></button><strong>${money(total)}</strong><button class="delete" data-action="remove" data-id="${escape(e.id)}" aria-label="Αφαίρεση εγγραφής ${escape(label)} ${escape(money(total))}">${icons.remove}</button></li>`;
+        return `<li class="entry"><span class="entry-mark" aria-hidden="true">+</span><button class="entry-info" data-action="category" data-id="${escape(e.id)}" aria-label="Επεξεργασία · ${sources[M.sourceOf(e)]} · ${escape(label)} · ${money(total)}"><b>${escape(label)} ›</b><small>${e.addedAt ? "" : category.label + " · "}${escape(stamp)}${e.fromReserve === true ? ' · Καβάτζα' : ''}</small></button><strong>${money(total)}</strong><button class="delete" data-action="remove" data-id="${escape(e.id)}" aria-label="Αφαίρεση εγγραφής ${escape(label)} ${escape(money(total))}">${icons.remove}</button></li>`;
       }).join('')}</ul>` : `<div class="empty">${icons.receipt}Δεν έχεις προσθέσει έξοδα.<br>Πάτησε ένα ποσό για να ξεκινήσεις.</div>`}
     </section>`;
   }
@@ -162,16 +178,17 @@
       const date = new Date(current.getFullYear(), current.getMonth(), 1 - offset + i, 12);
       const key = M.dateKey(date), spent = M.dayTotal(state, key);
       const label = date.toLocaleDateString('el-GR', { day: 'numeric', month: 'long', year: 'numeric' });
-      const tone = spent && limit !== null && M.monthKey(date) === mk
-        ? (spent > limit ? 'above' : 'within') : '';
-      cells += `<button class="cell ${tone}${M.monthKey(date) !== mk ? ' outside' : ''}${spent ? ' has-expense' : ''}${key === todayKey ? ' is-today' : ''}" data-action="open" data-date="${key}" aria-label="${label}, έξοδα ${money(spent)}${tone ? (tone === 'above' ? ', πάνω από το όριο' : ', εντός ορίου') : ''}" ${key === todayKey ? 'aria-current="date"' : ''}><span class="day-number">${date.getDate()}</span><span class="day-spent">${spent ? compact(spent) : '—'}</span></button>`;
+      const regular = M.dayTotal(state, key, 'regular');
+      const tone = regular && limit !== null && M.monthKey(date) === mk
+        ? (regular > limit ? 'above' : 'within') : '';
+      cells += `<button class="cell ${tone}${M.monthKey(date) !== mk ? ' outside' : ''}${regular ? ' has-expense' : ''}${key === todayKey ? ' is-today' : ''}" data-action="open" data-date="${key}" aria-label="${label}, έξοδα ${money(spent)}${tone ? (tone === 'above' ? ', πάνω από το όριο' : ', εντός ορίου') : ''}" ${key === todayKey ? 'aria-current="date"' : ''}><span class="day-number">${date.getDate()}</span><span class="day-spent">${spent ? compact(spent) : '—'}</span></button>`;
     }
     const activeDays = Object.keys(state.x).filter(k => k.startsWith(mk) && (state.x[k] || []).length).length;
-    return `<div class="grid month-grid"><div class="left"><section class="hero month-hero" aria-label="Μηνιαίο σύνολο"><div class="hero-top"><h2 class="eyebrow">Έξοδα μήνα</h2><span class="hero-tag">${current.getFullYear()}</span></div><div class="total">${heroAmount(s.spent)}</div><div class="hero-bottom"><span>${activeDays} ${activeDays === 1 ? 'ημέρα' : 'ημέρες'} με καταχωρίσεις</span><span>${days} ημέρες</span></div></section>${monthSummary()}</div><div class="right"><section class="panel calendar-panel" aria-label="Ημερολόγιο μήνα"><div class="panel-title"><h2>Το ημερολόγιό σου</h2></div><div class="calendar">${cells}</div>${legend}<p class="calendar-tip">Πάτησε μια ημέρα για να δεις ή να προσθέσεις τα έξοδά της.</p></section></div></div>`;
+    return `<div class="grid month-grid"><div class="left"><section class="hero month-hero" aria-label="Μηνιαίο σύνολο"><div class="hero-top"><h2 class="eyebrow">Έξοδα μήνα</h2><span class="hero-tag">${current.getFullYear()}</span></div><div class="total">${heroAmount(s.spent)}</div><div class="hero-bottom"><span>${activeDays} ${activeDays === 1 ? 'ημέρα' : 'ημέρες'} με καταχωρίσεις</span><span>${days} ημέρες</span></div></section>${monthSummary()}</div><div class="right"><section class="panel calendar-panel" aria-label="Ημερολόγιο μήνα"><div class="panel-title"><h2>Το ημερολόγιό σου</h2></div><div class="calendar">${cells}</div>${legend}<p class="calendar-tip">Τα ποσά περιλαμβάνουν όλα τα έξοδα. Το χρώμα υπολογίζεται μόνο από το μηνιάτικο.</p></section></div></div>`;
   }
   function render() {
     const focused = document.activeElement?.closest('[data-action]');
-    const restore = focused ? { action: focused.dataset.action, id: focused.dataset.id, cents: focused.dataset.cents } : null;
+    const restore = focused ? { action: focused.dataset.action, source: focused.dataset.source, id: focused.dataset.id, cents: focused.dataset.cents } : null;
     $('analysis-tab').setAttribute('aria-pressed', String(view === 'analysis'));
     $('day-tab').setAttribute('aria-pressed', String(view === 'day'));
     $('month-tab').setAttribute('aria-pressed', String(view === 'month'));
@@ -181,7 +198,7 @@
     if (loadFailed) { $('main').innerHTML = ''; return; }
     $('main').innerHTML = view === 'day' ? dayView() : view === 'analysis' ? analysisView() : monthView();
     if (restore) {
-      const target = Array.from($('main').querySelectorAll('[data-action]')).find(el => el.dataset.action === restore.action && el.dataset.id === restore.id && el.dataset.cents === restore.cents);
+      const target = Array.from($('main').querySelectorAll('[data-action]')).find(el => el.dataset.action === restore.action && el.dataset.source === restore.source && el.dataset.id === restore.id && el.dataset.cents === restore.cents);
       if (target && !target.disabled) target.focus({ preventScroll: true });
     }
   }
@@ -293,7 +310,7 @@
   function openSettings() {
     keypad = null;
     const restore = !loadFailed && rawStored === null;
-    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 12</p>
+    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 13</p>
       ${loadFailed ? '' : `<p>${describeBackup(state)}</p>
       <button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}
       <button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button>
@@ -351,6 +368,7 @@
     const button = event.target.closest('[data-action]'); if (!button || loadFailed) return;
     const action = button.dataset.action;
     if (action === 'category') chooseCategory(button.dataset.id);
+    if (action === 'filter') { filter = button.dataset.source; render(); }
     if (action === 'amount') add(Number(button.dataset.cents), true);
     if (action === 'split') { endTaps(); render(); toast('Το επόμενο ποσό θα μπει σε νέα καταγραφή.', false); }
     if (action === 'undo') undo();
@@ -369,6 +387,15 @@
     const button = event.target.closest('button'); if (!button) return;
     if (button.dataset.key) { pressKey(button.dataset.key); return; }
     const action = button.dataset.modal;
+    if (action === 'source' && editing) {
+      endTaps();
+      const source = button.dataset.source;
+      if (!commit(M.setSource(state, editing.key, editing.id, source))) { $('modal').close(); return; }
+      $('modal').close();
+      render();
+      toast('Πληρωμή από · ' + sources[source], false);
+      return;
+    }
     if (action === 'category') {
       endTaps();
       const category = button.dataset.category;

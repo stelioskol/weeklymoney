@@ -31,7 +31,7 @@ test('monthly totals include only the selected month and income changes stay in 
   state = M.addExpense(state, '2026-12-31', 250, 'c', '');
   state = M.setIncome(state, '2026-11', 40000);
   state = M.setIncome(state, '2026-12', 50000);
-  assert.deepEqual(M.monthStats(state,'2026-12'), {spent:1000,hasIncome:true,income:50000,remaining:49000});
+  assert.deepEqual(M.monthStats(state,'2026-12'), {spent:1000,regular:1000,reserve:0,hasIncome:true,income:50000,remaining:49000});
   assert.equal(M.monthStats(state,'2026-11').income,40000);
   assert.equal(M.monthStats(state,'2027-01').hasIncome,false);
 });
@@ -106,4 +106,24 @@ test('rejects invalid or empty backup files', () => {
   for (const value of ['{','null','{}',JSON.stringify(fresh()),JSON.stringify({...fresh(),x:{'2026-02-31':[]}}),
     JSON.stringify({...fresh(),x:{'2026-12-01':[{id:'bad',p:-1,q:1}]}})])
     assert.throws(() => M.readBackup(value, today));
+});
+
+test('reserve affects only the funding split and survives backup without migrating old records', () => {
+  const day = '2026-12-10', state = M.setIncome(fresh(), '2026-12', 50000);
+  state.x[day] = [{id:'old',n:'Καφές',q:2,p:5},{id:'new',p:90,q:1,category:'shopping'}];
+  const before = JSON.stringify(state);
+  const updated = M.setSource(state,day,'new','reserve');
+  assert.equal(JSON.stringify(state),before);
+  assert.deepEqual(M.monthStats(updated,'2026-12'),{income:50000,hasIncome:true,spent:10000,regular:1000,reserve:9000,remaining:49000});
+  assert.equal(M.dayTotal(updated,day,'regular'),1000);
+  assert.deepEqual(M.breakdown(updated,'2026-12','reserve').map(r=>[r.id,r.amount]),[['shopping',9000]]);
+  assert.equal(M.breakdown(updated,'2026-12','regular')[0].amount,1000);
+  assert.deepEqual(M.readBackup(JSON.stringify(updated),today),updated);
+  assert.deepEqual(M.setSource(updated,day,'new','regular'),state);
+});
+test('reserve periods handle January and exclude later months from year to date',()=>{
+  const state=fresh();
+  for(const [key,p] of [['2025-12-31',5],['2026-01-01',6],['2026-02-01',7]])
+    state.x[key]=[{id:key,p,q:1,fromReserve:true}];
+  assert.deepEqual(M.reserveStats(state,new Date(2026,0,10)),{month:600,previous:500,year:600,lifetime:1800});
 });
