@@ -40,12 +40,12 @@
     return { spent, hasIncome, income, remaining: hasIncome ? income - spent : null };
   }
   const categories = [
-    ['coffee', 'Καφές', '#be99ff'], ['delivery', 'Ντελίβερι', '#fb8299'],
-    ['food', 'Φαγητό έξω', '#ffbc90'], ['market', 'Σούπερ μάρκετ', '#829dff'],
-    ['shopping', 'Ψώνια', '#ef9adb'], ['subscriptions', 'Συνδρομές', '#81d3d5'],
-    ['transport', 'Μετακινήσεις', '#8461cc'], ['bills', 'Λογαριασμοί', '#c45175'],
-    ['fun', 'Διασκέδαση', '#eed58f'], ['health', 'Υγεία', '#88bd9e'],
-    ['other', 'Άλλο', '#a8bbdc'], ['none', 'Χωρίς κατηγορία', '#777387']
+    ['coffee', 'Καφές', '#89bfff'], ['delivery', 'Ντελίβερι', '#f0ae66'],
+    ['food', 'Φαγητό έξω', '#f6d49b'], ['market', 'Σούπερ μάρκετ', '#5198db'],
+    ['shopping', 'Ψώνια', '#b6b7ed'], ['subscriptions', 'Συνδρομές', '#75d3e6'],
+    ['transport', 'Μετακινήσεις', '#586fb9'], ['bills', 'Λογαριασμοί', '#c28c61'],
+    ['fun', 'Διασκέδαση', '#e8c15d'], ['health', 'Υγεία', '#3899ac'],
+    ['other', 'Άλλο', '#c2d8e6'], ['none', 'Χωρίς κατηγορία', '#77899e']
   ].map(([id, label, color]) => ({ id, label, color }));
   const categoryOf = entry => categories.find(c => c.id === entry.category) || categories.at(-1);
   function breakdown(state, month) {
