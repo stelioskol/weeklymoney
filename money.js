@@ -39,10 +39,39 @@
     const income = hasIncome ? cents(state.incomeByMonth[key]) : null;
     return { spent, hasIncome, income, remaining: hasIncome ? income - spent : null };
   }
-  function addExpense(state, key, amount, id, time) {
+  const categories = [
+    ['coffee', 'Καφές', '#be99ff'], ['delivery', 'Ντελίβερι', '#fb8299'],
+    ['food', 'Φαγητό έξω', '#ffbc90'], ['market', 'Σούπερ μάρκετ', '#829dff'],
+    ['shopping', 'Ψώνια', '#ef9adb'], ['subscriptions', 'Συνδρομές', '#81d3d5'],
+    ['transport', 'Μετακινήσεις', '#8461cc'], ['bills', 'Λογαριασμοί', '#c45175'],
+    ['fun', 'Διασκέδαση', '#eed58f'], ['health', 'Υγεία', '#88bd9e'],
+    ['other', 'Άλλο', '#a8bbdc'], ['none', 'Χωρίς κατηγορία', '#777387']
+  ].map(([id, label, color]) => ({ id, label, color }));
+  const categoryOf = entry => categories.find(c => c.id === entry.category) || categories.at(-1);
+  function breakdown(state, month) {
+    const sums = new Map();
+    for (const [date, entries] of Object.entries(state.x)) {
+      if (date.slice(0, 7) !== month) continue;
+      for (const entry of entries) {
+        const category = categoryOf(entry);
+        sums.set(category, (sums.get(category) || 0) + cents(entry.p) * entry.q);
+      }
+    }
+    return Array.from(sums, ([category, amount]) => ({ ...category, amount }))
+      .filter(row => row.amount > 0).sort((a, b) => b.amount - a.amount);
+  }
+  function categorize(state, key, id, category) {
+    const next = JSON.parse(JSON.stringify(state));
+    const entry = next.x[key]?.find(e => e.id === id);
+    if (!entry || !categories.some(c => c.id === category)) throw new Error('Invalid category edit');
+    if (category === 'none') delete entry.category;
+    else entry.category = category;
+    return next;
+  }
+  function addExpense(state, key, amount, id, time, category = 'none') {
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 99999999) throw new Error('Invalid amount');
     const next = JSON.parse(JSON.stringify(state));
-    (next.x[key] ||= []).push({ id, n: 'Έξοδο', e: '', p: amount / 100, q: 1, addedAt: time });
+    (next.x[key] ||= []).push({ id, n: 'Έξοδο', e: '', p: amount / 100, q: 1, addedAt: time, ...(category === "none" ? {} : { category }) });
     return next;
   }
   function removeExpense(state, key, id) {
@@ -62,7 +91,7 @@
     target.setDate(Math.min(date.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
     return target;
   }
-  const api = { dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, removeExpense, setIncome, shiftMonth };
+  const api = { categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, removeExpense, setIncome, shiftMonth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoneyModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -171,3 +171,37 @@ dialog::backdrop { background: #050409b8; backdrop-filter: blur(3px); }
 /* Restrained rose accents identify spending; violet carries the controls. */
 .summary-row [data-testid="month-spent"], .entry strong { color: var(--red); }
 .brandmark svg rect:last-child { fill: var(--red); opacity: 1; }
+
+.tabs button { padding-inline: 14px; }
+.category-picker, .choices button {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; min-height: 46px;
+  font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
+}
+.category-picker { width: 100%; justify-content: space-between; margin-bottom: 12px; color: var(--muted); }
+.category-picker b, .entry-info b { color: var(--accent-strong); }
+button.entry-info { text-align: left; background: none; border: none; padding: 0; min-height: 44px; }
+.choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 18px; }
+.choices button { text-align: left; overflow-wrap: anywhere; }
+.choices [aria-pressed=true] { border-color: var(--accent); background: var(--tint); }
+.cat-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.analysis h2 { font-size: 18px; }
+.analysis p { margin-top: 20px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.distribution { display: flex; align-items: center; gap: 32px; margin-top: 24px; }
+.pie { display: grid; place-items: center; width: min(230px,100%); aspect-ratio: 1; border-radius: 50%; }
+.pie div { display: grid; place-content: center; gap: 6px; width: 74%; height: 74%; border-radius: 50%; background: var(--paper); text-align: center; font-size: 13px; color: var(--muted); }
+.pie strong { font-size: 20px; color: var(--ink); overflow-wrap: anywhere; }
+.distribution ul { margin: 0; padding: 0; flex: 1; width: 100%; }
+.distribution li { display: flex; gap: 9px; align-items: center; padding: 14px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.distribution li + li { border-top: 1px solid var(--line); }
+.distribution li span { flex: 1; overflow-wrap: anywhere; }
+.distribution li b { color: var(--muted); font-weight: 500; }
+.distribution li strong { text-align: right; min-width: 6em; }
+@media(max-width:760px) {
+  .distribution { flex-direction: column; gap: 16px; }
+  .tabs button { padding-inline: 6px; }
+}
+@media(max-width:380px) {
+  .choices button { padding-inline: 6px; font-size: 13px; }
+  .category-picker, .distribution li { font-size: 13px; gap: 5px; }
+  .distribution li strong { min-width: auto; }
+}

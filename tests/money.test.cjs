@@ -65,3 +65,20 @@ test('month navigation clamps month-end dates, including leap years', () => {
   assert.equal(M.dateKey(M.shiftMonth(new Date(2024,0,31,12),1)),'2024-02-29');
   assert.equal(M.dateKey(M.shiftMonth(new Date(2026,11,10,12),1)),'2027-01-10');
 });
+
+test('monthly categories include old quantities and exclude other months without rewriting records', () => {
+  const state = fresh();
+  const day = '2026-12-10';
+  state.x[day] = [{id:'old', p:1.25, q:2, n:'Τεστ', i:4}];
+  state.x['2026-11-30'] = [{id:'prev', p:100, q:1}];
+  const saved = JSON.stringify(state);
+  const added = M.addExpense(state, day, 150, 'a', 'time', 'coffee');
+  const loaded = M.migrate(JSON.parse(JSON.stringify(added)), today);
+  const totals = s => M.breakdown(s, '2026-12').map(r => [r.id, r.amount]);
+  assert.deepEqual(totals(loaded), [['none',250],['coffee',150]]);
+  const edited = M.categorize(loaded, day, 'old', 'coffee');
+  assert.deepEqual(totals(edited), [['coffee',400]]);
+  assert.deepEqual(M.categorize(edited, day, 'old', 'none'), loaded);
+  assert.equal(JSON.stringify(state), saved);
+  assert.deepEqual(totals(fresh()), []);
+});

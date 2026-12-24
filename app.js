@@ -87,14 +87,46 @@
       <p class="balance-caption">${balanceNote}</p>` : `<div class="income-prompt"><p>Πρόσθεσε τα χρήματα που έχεις για αυτόν τον μήνα, αν θέλεις να βλέπεις και τι απομένει.</p><button class="textbtn" data-action="income">Ορισμός χρημάτων μήνα</button></div>`}
     </section>`;
   }
+  let selected = 'none', editing = null;
+  const dot = category => `<i class="cat-dot" style="background:${category.color}" aria-hidden="true"></i>`;
+  function chooseCategory(id) {
+    const key = M.dateKey(current);
+    editing = id === undefined ? null : { key, id };
+    const active = editing ? M.categoryOf(state.x[key].find(e => e.id === id)).id : selected;
+    openModal(`${sheetHead('Κατηγορία εξόδου')}
+      <p>${editing ? 'Αλλάζει μόνο η κατηγορία της καταχώρισης.' : 'Ισχύει για την επόμενη προσθήκη ποσού.'}</p>
+      <div class="choices">${M.categories.map(c => `<button data-modal="category" data-category="${c.id}" aria-pressed="${c.id === active}">${dot(c)}${c.label}</button>`).join('')}</div>`);
+  }
+  function analysisView() {
+    const rows = M.breakdown(state, M.monthKey(current));
+    const total = rows.reduce((sum, row) => sum + row.amount, 0);
+    const heading = '<h2>Έξοδα ανά κατηγορία</h2>';
+    if (!total) return `<section class="panel analysis">${heading}<p>Δεν υπάρχουν έξοδα για αυτόν τον μήνα.</p></section>`;
+    let running = 0;
+    const stops = rows.map(row => {
+      const start = running;
+      running += row.amount;
+      return `${row.color} ${100 * start / total}% ${100 * running / total}%`;
+    });
+    const percent = amount => amount * 1000 < total ? '&lt;0,1%' :
+      (amount / total).toLocaleString('el-GR', { style: 'percent', maximumFractionDigits: 1 });
+    return `<section class="panel analysis">${heading}
+      <div class="distribution">
+        <div class="pie" style="background:conic-gradient(${stops.join(',')})"><div>Σύνολο μήνα<strong>${money(total)}</strong></div></div>
+        <ul>${rows.map(row => `<li>${dot(row)}<span>${row.label}</span><b>${percent(row.amount)}</b><strong>${money(row.amount)}</strong></li>`).join('')}</ul>
+      </div>
+      ${rows.some(r => r.id === 'none') ? '<p>Για να ορίσεις κατηγορία, πάτησε την καταχώριση στην καρτέλα «Μέρα».</p>' : ''}
+    </section>`;
+  }
   function history() {
     const entries = state.x[M.dateKey(current)] || [];
     return `<section class="panel history" aria-label="Καταχωρίσεις ημέρας"><div class="history-header"><h2>Οι προσθήκες σου</h2><span>${entries.length ? entries.length + ' συνολικά' : ''}</span></div>
       ${entries.length ? `<ul class="entries">${entries.slice().reverse().map(e => {
         const total = M.cents(e.p) * e.q;
-        const label = e.addedAt ? 'Προσθήκη ποσού' : (e.n || 'Παλιότερη καταχώριση');
+        const category = M.categoryOf(e);
+        const label = e.addedAt ? category.label : (e.n || 'Παλιότερη καταχώριση');
         const stamp = e.addedAt && !Number.isNaN(Date.parse(e.addedAt)) ? new Date(e.addedAt).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : (e.q > 1 ? `${e.q} × ${money(M.cents(e.p))}` : 'Παλιότερη καταχώριση');
-        return `<li class="entry"><span class="entry-mark" aria-hidden="true">+</span><span class="entry-info"><b>${escape(label)}</b><small>${escape(stamp)}</small></span><strong>${money(total)}</strong><button class="delete" data-action="remove" data-id="${escape(e.id)}" aria-label="Αφαίρεση εγγραφής ${escape(label)} ${escape(money(total))}">${icons.remove}</button></li>`;
+        return `<li class="entry"><span class="entry-mark" aria-hidden="true">+</span><button class="entry-info" data-action="category" data-id="${escape(e.id)}" aria-label="Αλλαγή κατηγορίας · ${escape(label)} · ${money(total)}"><b>${escape(label)} ›</b><small>${e.addedAt ? "" : category.label + " · "}${escape(stamp)}</small></button><strong>${money(total)}</strong><button class="delete" data-action="remove" data-id="${escape(e.id)}" aria-label="Αφαίρεση εγγραφής ${escape(label)} ${escape(money(total))}">${icons.remove}</button></li>`;
       }).join('')}</ul>` : `<div class="empty">${icons.receipt}Δεν έχεις προσθέσει έξοδα.<br>Πάτησε ένα ποσό για να ξεκινήσεις.</div>`}
     </section>`;
   }
@@ -104,7 +136,7 @@
     return `<div class="grid"><div class="left"><section class="hero" aria-label="Ημερήσιο σύνολο">
       <div class="hero-top"><h2 class="eyebrow">${key === todayKey ? 'Σήμερα ξόδεψες' : 'Έξοδα ημέρας'}</h2><span class="hero-tag">${current.toLocaleDateString('el-GR', { weekday: 'long' })}</span></div>
       <div class="total" data-testid="day-total">${heroAmount(total)}</div><div class="hero-bottom"><span>${entries.length ? `${entries.length} ${entries.length === 1 ? 'προσθήκη' : 'προσθήκες'}` : 'Κάθε πάτημα προσθέτει το ποσό.'}</span><button data-action="undo" ${latest && latest.key === key ? '' : 'disabled'}>${icons.undo}Αναίρεση</button></div>
-      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2><span>Με ένα πάτημα</span></div><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
+      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2><span>Με ένα πάτημα</span></div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
       </div><div class="right">${monthSummary()}${history()}</div></div>`;
   }
   function monthView() {
@@ -125,16 +157,17 @@
   }
   function render() {
     const focused = document.activeElement?.closest('[data-action]');
-    const restore = focused ? { action: focused.dataset.action, cents: focused.dataset.cents } : null;
+    const restore = focused ? { action: focused.dataset.action, id: focused.dataset.id, cents: focused.dataset.cents } : null;
+    $('analysis-tab').setAttribute('aria-pressed', String(view === 'analysis'));
     $('day-tab').setAttribute('aria-pressed', String(view === 'day'));
     $('month-tab').setAttribute('aria-pressed', String(view === 'month'));
     $('date-label').textContent = view === 'day' ? current.toLocaleDateString('el-GR', { day: 'numeric', month: 'short', year: 'numeric' }) : titleMonth();
     $('previous').setAttribute('aria-label', view === 'day' ? 'Προηγούμενη μέρα' : 'Προηγούμενος μήνας');
     $('next').setAttribute('aria-label', view === 'day' ? 'Επόμενη μέρα' : 'Επόμενος μήνας');
     if (loadFailed) { $('main').innerHTML = ''; return; }
-    $('main').innerHTML = view === 'day' ? dayView() : monthView();
+    $('main').innerHTML = view === 'day' ? dayView() : view === 'analysis' ? analysisView() : monthView();
     if (restore) {
-      const target = Array.from($('main').querySelectorAll('[data-action]')).find(el => el.dataset.action === restore.action && el.dataset.cents === restore.cents);
+      const target = Array.from($('main').querySelectorAll('[data-action]')).find(el => el.dataset.action === restore.action && el.dataset.id === restore.id && el.dataset.cents === restore.cents);
       if (target && !target.disabled) target.focus({ preventScroll: true });
     }
   }
@@ -142,14 +175,15 @@
     const newKey = M.dateKey(new Date());
     if (newKey !== todayKey) {
       if (M.dateKey(current) === todayKey) current = new Date(`${newKey}T12:00:00`);
-      todayKey = newKey;
+      selected = 'none'; todayKey = newKey;
       render();
     }
   }
   function add(amount) {
     freshDay();
     const key = M.dateKey(current), id = crypto.randomUUID();
-    if (!commit(M.addExpense(state, key, amount, id, new Date().toISOString()))) return false;
+    if (!commit(M.addExpense(state, key, amount, id, new Date().toISOString(), selected))) return false;
+    selected = 'none';
     undoStack.push({ kind: 'add', key, id });
     undoStack = undoStack.slice(-50);
     render(); toast(`+${money(amount)} · σύνολο ${money(M.dayTotal(state, key))}`);
@@ -225,6 +259,7 @@
   }
   function navigate(offset) {
     freshDay();
+    selected = 'none';
     if (view === 'day') current.setDate(current.getDate() + offset);
     else current = M.shiftMonth(current, offset);
     $('toast').hidden = true; render();
@@ -232,6 +267,7 @@
   $('main').addEventListener('click', event => {
     const button = event.target.closest('[data-action]'); if (!button || loadFailed) return;
     const action = button.dataset.action;
+    if (action === 'category') chooseCategory(button.dataset.id);
     if (action === 'amount') add(Number(button.dataset.cents));
     if (action === 'undo') undo();
     if (action === 'remove') remove(button.dataset.id);
@@ -239,16 +275,25 @@
     if (action === 'other') openKeypad('expense');
     if (action === 'open') { current = new Date(`${button.dataset.date}T12:00:00`); view = 'day'; render(); window.scrollTo({ top: 0 }); }
   });
-  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); view = button.dataset.view; render(); }));
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { freshDay(); selected = 'none'; view = button.dataset.view; render(); }));
   $('previous').onclick = () => navigate(-1);
   $('next').onclick = () => navigate(1);
-  $('today').onclick = () => { todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
+  $('today').onclick = () => { selected = 'none'; todayKey = M.dateKey(new Date()); current = new Date(`${todayKey}T12:00:00`); render(); };
   $('settings').onclick = openSettings;
   $('undo-toast').onclick = undo;
   $('sheet').addEventListener('click', event => {
     const button = event.target.closest('button'); if (!button) return;
     if (button.dataset.key) { pressKey(button.dataset.key); return; }
     const action = button.dataset.modal;
+    if (action === 'category') {
+      const category = button.dataset.category;
+      if (editing) {
+        if (!commit(M.categorize(state, editing.key, editing.id, category))) return;
+      } else selected = category;
+      $('modal').close();
+      render();
+      announce('Κατηγορία · ' + M.categoryOf({ category }).label);
+    }
     if (action === 'close') $('modal').close();
     if (action === 'income') openKeypad('income');
     if (action === 'export') exportData();
@@ -264,7 +309,10 @@
   $('modal').addEventListener('click', event => { if (event.target === $('modal')) { const r = $('modal').getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) $('modal').close(); } });
   $('modal').addEventListener('close', () => {
     keypad = null;
-    if (modalOpener?.isConnected) modalOpener.focus({ preventScroll: true });
+    if (modalOpener?.dataset.action === 'category') {
+      const opener = Array.from(document.querySelectorAll('[data-action=category]')).find(el => el.dataset.id === modalOpener.dataset.id);
+      opener?.focus({ preventScroll: true });
+    } else if (modalOpener?.isConnected) modalOpener.focus({ preventScroll: true });
     else $('settings').focus({ preventScroll: true });
   });
   $('modal').addEventListener('keydown', event => {
