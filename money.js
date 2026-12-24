@@ -101,7 +101,33 @@
     target.setDate(Math.min(date.getDate(), new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()));
     return target;
   }
-  const api = { categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, increaseExpense, removeExpense, setIncome, shiftMonth };
+  function backupSummary(data) {
+    let count = 0, total = 0;
+    for (const entries of Object.values(data.x)) {
+      count += entries.length;
+      for (const entry of entries) total += cents(entry.p) * entry.q;
+    }
+    return { count, total };
+  }
+  function readBackup(text, today) {
+    const raw = JSON.parse(text);
+    if (raw?.version !== 2) throw new Error('Unsupported backup');
+    const data = migrate(raw, today);
+    for (const entries of Object.values(data.x)) {
+      const ids = new Set();
+      for (const entry of entries) {
+        if (ids.has(entry.id) || !entry.id || (entry.n != null && typeof entry.n !== 'string')
+          || (entry.addedAt != null && typeof entry.addedAt !== 'string')
+          || (entry.category != null && typeof entry.category !== 'string')) throw new Error('Invalid entry');
+        ids.add(entry.id);
+      }
+    }
+    const { count, total } = backupSummary(data);
+    if (!Number.isSafeInteger(total) || (!count && !Object.keys(data.incomeByMonth).length))
+      throw new Error('Invalid or empty backup');
+    return data;
+  }
+  const api = { backupSummary, readBackup, categories, categoryOf, categorize, breakdown, dateKey, monthKey, cents, migrate, dayTotal, monthStats, addExpense, increaseExpense, removeExpense, setIncome, shiftMonth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoneyModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

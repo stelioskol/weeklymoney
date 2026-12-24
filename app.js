@@ -286,9 +286,51 @@
     }
     updateKeys();
   }
+  function describeBackup(data) {
+    const { count, total } = M.backupSummary(data);
+    return `Καταγραφές: ${count} · Σύνολο όλων των μηνών: ${money(total)}`;
+  }
   function openSettings() {
     keypad = null;
-    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 10</p>${loadFailed ? '' : `<button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}<button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button><p>Οι καταχωρίσεις μένουν σε αυτόν τον browser. Δεν συγχρονίζονται αυτόματα με άλλες συσκευές.</p>`);
+    const restore = !loadFailed && rawStored === null;
+    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 12</p>
+      ${loadFailed ? '' : `<p>${describeBackup(state)}</p>
+      <button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}
+      <button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button>
+      ${restore ? `<button class="setting-action" data-modal="import">Επαναφορά αντιγράφου ασφαλείας</button>
+        <input hidden type="file" id="backup-file" accept=".json,application/json">` :
+        '<p>Η επαναφορά είναι διαθέσιμη μόνο σε νέα εγκατάσταση χωρίς αποθηκευμένα δεδομένα.</p>'}
+      <p>Οι καταχωρίσεις μένουν σε αυτόν τον browser. Δεν συγχρονίζονται αυτόματα με άλλες συσκευές.</p>`);
+    if (restore) $('backup-file').onchange = previewBackup;
+  }
+  async function previewBackup(event) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+    let data;
+    try {
+      data = M.readBackup(await file.text(), new Date());
+    } catch {
+      if (input.isConnected && $('modal').open)
+        openModal(`${sheetHead('Αδυναμία επαναφοράς')}<p>Το αρχείο είναι κενό ή μη έγκυρο. Διάλεξε το αρχείο JSON που κατέβασες από τα Έξοδα. Δεν έγινε καμία αλλαγή.</p>`);
+      return;
+    }
+    if (!input.isConnected || !$('modal').open || loadFailed || rawStored !== null) return;
+    openModal(`${sheetHead('Έλεγχος αντιγράφου')}<p>${escape(file.name)}</p><p>${describeBackup(data)}</p>
+      <p>Σύγκρινε τα στοιχεία με την παλιά εφαρμογή πριν συνεχίσεις.</p>
+      <button class="primary" id="restore-confirm">Επαναφορά</button>
+      <button class="secondary" data-modal="close">Ακύρωση</button>`);
+    $('restore-confirm').onclick = () => {
+      if (loadFailed || rawStored !== null || !commit(data)) {
+        $('modal').close();
+        return;
+      }
+      endTaps();
+      undoStack = [];
+      render();
+      openModal(`${sheetHead('Η επαναφορά ολοκληρώθηκε')}<p>${describeBackup(state)}</p>
+        <p>Έλεγξε και τους προηγούμενους μήνες στο ημερολόγιο.</p>`);
+    };
   }
   function exportData() {
     let data;
@@ -346,6 +388,7 @@
     }
     if (action === 'close') $('modal').close();
     if (action === 'income') openKeypad('income');
+    if (action === 'import') $('backup-file').click();
     if (action === 'export') exportData();
     if (action === 'clear') { keypad.value = ''; keypad.replace = false; updateKeys(); }
     if (action === 'unset' && commit(M.setIncome(state, M.monthKey(current), null))) { $('modal').close(); render(); }

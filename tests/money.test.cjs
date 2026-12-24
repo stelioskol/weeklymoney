@@ -93,3 +93,17 @@ test('successive taps update only the last expense and keep cents exact', () => 
   assert.equal(M.dayTotal(M.increaseExpense(combined, day, 'd', 50), day), 750);
   assert.throws(() => M.increaseExpense(start, day, 'other', 100));
 });
+
+test('backup preserves all months, legacy quantities, categories and income', () => {
+  const data = M.addExpense(fresh(), '2026-12-10', 700, 'a', today.toISOString(), 'delivery');
+  data.x['2025-11-02'] = [{id:'b', n:'Καφές', q:2, p:1.55}];
+  data.incomeByMonth['2026-12'] = 300;
+  const restored = M.readBackup(JSON.stringify(data), today);
+  assert.deepEqual(restored, data);
+  assert.deepEqual(M.backupSummary(restored), {count:2,total:1010});
+});
+test('rejects invalid or empty backup files', () => {
+  for (const value of ['{','null','{}',JSON.stringify(fresh()),JSON.stringify({...fresh(),x:{'2026-02-31':[]}}),
+    JSON.stringify({...fresh(),x:{'2026-12-01':[{id:'bad',p:-1,q:1}]}})])
+    assert.throws(() => M.readBackup(value, today));
+});
