@@ -310,7 +310,7 @@
   function openSettings() {
     keypad = null;
     const restore = !loadFailed && rawStored === null;
-    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 13</p>
+    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 14</p>
       ${loadFailed ? '' : `<p>${describeBackup(state)}</p>
       <button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}
       <button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button>
@@ -457,6 +457,7 @@
   });
   $('preview-banner').hidden = !document.querySelector('meta[name="app-preview"]');
   load(); render();
+  window.finishStartup?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {
     // Saving remains available even if offline caching is unsupported.
   });

@@ -8,10 +8,92 @@
   <link rel="icon" href="icon.png?v=blue11">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=blue11">
   <link rel="manifest" href="manifest.json?v=blue11">
-  <link rel="stylesheet" href="style.css?v=reserve13">
+  <link rel="preload" href="style.css?v=reserve13" as="style">
+  <style>
+    html,body { background:#101923; margin:0; }
+    #startup { position:fixed; inset:0; display:grid; place-items:center; background:#101923; color:#e5eaf0; z-index:999; }
+    #startup canvas { width:min(100vw,480px,130vh); height:auto; }
+    #startup button { position:absolute; bottom:15%; background:#293b50; color:#cce4ff; border:0; border-radius:12px; padding:14px 20px; }
+    #startup ~ .app { display:none; }
+  </style>
   <title>Έξοδα — μέρα & μήνας</title>
 </head>
 <body>
+  <div id="startup" role="status" aria-label="Φόρτωση εξόδων">
+    <canvas width="960" height="600" aria-hidden="true"></canvas>
+    <button hidden onclick="location.reload()">Δοκιμή ξανά</button>
+    <noscript>Χρειάζεται JavaScript για να ανοίξουν τα Έξοδα.</noscript>
+  </div>
+  <script>
+  (() => {
+    const screen = document.getElementById('startup');
+    const canvas = screen.querySelector('canvas');
+    const retry = setTimeout(() => { screen.querySelector('button').hidden = false; }, 12000);
+    let frame;
+    window.finishStartup = () => {
+      clearTimeout(retry);
+      cancelAnimationFrame(frame);
+      screen.remove();
+      delete window.finishStartup;
+    };
+    const ctx = canvas.getContext('2d');
+    ctx.scale(2, 2);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const start = performance.now();
+    const colors = ['#cce4ff','#89bfff','#548ed6'];
+    const hits = [[6,42],[20,57],[32,76]];
+    function oval(x,y,w,h,color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(x,y,w,h,0,0,2*Math.PI);
+      ctx.fill();
+    }
+    function water(x,top,age) {
+      if (age >= -15 && age < 0) {
+        const f = (age+15)/15, y = -14+(top+10)*(.3*f+.7*f*f);
+        ctx.fillStyle = '#76beff';
+        ctx.beginPath();
+        ctx.moveTo(x,y-12);
+        ctx.lineTo(x-5,y-1);
+        ctx.lineTo(x+5,y-1);
+        ctx.fill();
+        oval(x,y,5.1,5.9,'#76beff');
+        oval(x-1.6,y-1,1.25,2.4,'#e1f6ff');
+        oval(x+1,y-19,1.35,2.4,'#82c8ff');
+      } else if (age >= 0 && age < 10) {
+        const f = age/10;
+        if (age < 5) oval(x,top+1,6+age*2.7,3-age*.45,'#b3e4ff');
+        for (const sign of [-1,1]) for (const offset of [0,3]) {
+          const r = (offset ? 1.8 : 2.7)*(1-f*f);
+          oval(x+sign*(3+offset+f*(offset ? 23 : 14)),
+            top-2-4*f*(1-f)*(19+sign*3)*(offset ? .58 : 1)+f*6,r,r*1.17,'#90d6ff');
+        }
+      }
+    }
+    function paint(now) {
+      const n = Math.max(0,now-start)%3600/40;
+      ctx.clearRect(0,0,480,300);
+      colors.forEach((color,j) => {
+        const x = 188+52*j, t = n/90-.037*j, h = 64+40*j;
+        const keys = [[-.1,h,222],[.06,h,222],[.24,32,166],[.3,32,166],
+          [.46,[130,82,110][j],222],[.59,[76,148,60][j],222],[.76,h+9,222],[.84,h,222],[1,h,222]];
+        const i = keys.findIndex(k => k[0] >= t);
+        const [a,l,p] = keys[i-1], [b,r,q] = keys[i];
+        const f = (t-a)/(b-a), s = f*f*(3-2*f);
+        const height = l+(r-l)*s, top = p+(q-p)*s-height;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x-16,top,32,height,10+Math.max(0,64-height)*6/32);
+        ctx.fill();
+        if (!still) for (const hit of hits[j]) water(x,top,(n-hit+135)%90-45);
+      });
+      if (!still) frame = requestAnimationFrame(paint);
+    }
+    paint(start);
+  })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=reserve13">
+
   <div id="preview-banner" class="preview-banner" hidden>Δοκιμαστική έκδοση · ξεχωριστές καταχωρίσεις από την κανονική εφαρμογή</div>
   <div class="app">
     <header class="top">
@@ -30,6 +112,6 @@
   <div id="toast" class="toast" hidden><span id="toast-text"></span><button id="undo-toast">Αναίρεση</button></div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="sheet" id="sheet"></div></dialog>
   <script src="money.js?v=reserve13"></script>
-  <script src="app.js?v=reserve13"></script>
+  <script src="app.js?v=water14"></script>
 </body>
 </html>
