@@ -137,7 +137,6 @@
         <div class="pie" style="background:conic-gradient(${stops.join(',')})"><div>Σύνολο μήνα<strong>${money(total)}</strong></div></div>
         <ul>${rows.map(row => `<li>${dot(row)}<span>${row.label}</span><b>${percent(row.amount)}</b><strong>${money(row.amount)}</strong></li>`).join('')}</ul>
       </div>
-      ${rows.some(r => r.id === 'none') ? '<p>Για να ορίσεις κατηγορία, πάτησε την καταχώριση στην καρτέλα «Μέρα».</p>' : ''}
     </section>`;
   }
   function history() {
@@ -157,8 +156,8 @@
     const latest = undoStack.at(-1);
     return `<div class="grid"><div class="left"><section class="hero" aria-label="Ημερήσιο σύνολο">
       <div class="hero-top"><h2 class="eyebrow">${key === todayKey ? 'Σήμερα ξόδεψες' : 'Έξοδα ημέρας'}</h2><span class="hero-tag">${current.toLocaleDateString('el-GR', { weekday: 'long' })}</span></div>
-      <div class="total" data-testid="day-total">${heroAmount(total)}</div><div class="hero-bottom"><span>${entries.length ? `${entries.length} ${entries.length === 1 ? 'προσθήκη' : 'προσθήκες'}` : 'Κάθε πάτημα προσθέτει το ποσό.'}</span><button data-action="undo" ${latest && latest.key === key ? '' : 'disabled'}>${icons.undo}Αναίρεση</button></div>
-      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2>${activeTap ? '<button class="textbtn" data-action="split">Νέα καταγραφή</button>' : '<span>Με ένα πάτημα</span>'}</div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
+      <div class="total" data-testid="day-total">${heroAmount(total)}</div><div class="hero-bottom"><span>${entries.length ? `${entries.length} ${entries.length === 1 ? 'προσθήκη' : 'προσθήκες'}` : ''}</span><button data-action="undo" ${latest && latest.key === key ? '' : 'disabled'}>${icons.undo}Αναίρεση</button></div>
+      </section><section class="panel" aria-label="Προσθήκη εξόδου"><div class="panel-title"><h2>Πρόσθεσε ποσό</h2>${activeTap ? '<button class="textbtn" data-action="split">Νέα καταγραφή</button>' : ''}</div><button class="category-picker" data-action="category">Κατηγορία <b>${M.categoryOf({category:selected}).label} ›</b></button><div class="amounts">${presets.map(c => `<button class="amount" data-action="amount" data-cents="${c}" aria-label="Προσθήκη ${compact(c)}">${compact(c)}</button>`).join('')}</div><button class="other" data-action="other">Άλλο ποσό</button></section>
       </div><div class="right">${monthSummary()}${history()}</div></div>`;
   }
   function monthView() {
@@ -310,7 +309,7 @@
   function openSettings() {
     keypad = null;
     const restore = !loadFailed && rawStored === null;
-    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 15</p>
+    openModal(`${sheetHead('Ρυθμίσεις')}<p>Midnight Blue · Έκδοση 16</p>
       ${loadFailed ? '' : `<p>${describeBackup(state)}</p>
       <button class="setting-action" data-modal="income">${icons.wallet}<span>Χρήματα για ${titleMonth()}</span></button>`}
       <button class="setting-action" data-modal="export">${icons.download}<span>Λήψη αντιγράφου ασφαλείας</span></button>
