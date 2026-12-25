@@ -1,6 +1,6 @@
 const PREFIX = `weeklymoney:${self.registration.scope}:`;
-const CACHE = PREFIX + 'water-v14';
-const FILES = ['./', './index.html', './style.css?v=reserve13', './money.js?v=reserve13', './app.js?v=water14', './manifest.json?v=blue11', './icon.png?v=blue11', './icon-180.png?v=blue11', './icon-192.png?v=blue11', './icon-512.png?v=blue11', './icon-maskable-512.png?v=blue11'];
+const CACHE = PREFIX + 'water-v15';
+const FILES = ['./', './index.html', './style.css?v=reserve13', './money.js?v=reserve13', './app.js?v=water15', './manifest.json?v=blue11', './icon.png?v=blue11', './icon-180.png?v=blue11', './icon-192.png?v=blue11', './icon-512.png?v=blue11', './icon-maskable-512.png?v=blue11'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(url => new Request(url, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });

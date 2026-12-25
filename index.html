@@ -14,7 +14,7 @@
     #startup { position:fixed; inset:0; display:grid; place-items:center; background:#101923; color:#e5eaf0; z-index:999; }
     #startup canvas { width:min(100vw,480px,130vh); height:auto; }
     #startup button { position:absolute; bottom:15%; background:#293b50; color:#cce4ff; border:0; border-radius:12px; padding:14px 20px; }
-    #startup ~ .app { display:none; }
+    #startup:not(.leaving) ~ .app { display:none; }
   </style>
   <title>Έξοδα — μέρα & μήνας</title>
 </head>
@@ -30,16 +30,28 @@
     const canvas = screen.querySelector('canvas');
     const retry = setTimeout(() => { screen.querySelector('button').hidden = false; }, 12000);
     let frame;
-    window.finishStartup = () => {
-      clearTimeout(retry);
+    const start = performance.now();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const removeStartup = () => {
       cancelAnimationFrame(frame);
       screen.remove();
       delete window.finishStartup;
     };
+    // Called once after the first render, never on visibility changes.
+    window.finishStartup = () => {
+      clearTimeout(retry);
+      screen.querySelector('button').hidden = true;
+      const remaining = Math.max(0, 2500 - (performance.now() - start));
+      setTimeout(() => {
+        screen.classList.add('leaving');
+        if (still || !screen.animate) return removeStartup();
+        const fade = screen.animate([{ opacity: 1 }, { opacity: 0 }],
+          { duration: 300, easing: 'ease-out', fill: 'forwards' });
+        fade.finished.then(removeStartup, removeStartup);
+      }, remaining);
+    };
     const ctx = canvas.getContext('2d');
     ctx.scale(2, 2);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const start = performance.now();
     const colors = ['#cce4ff','#89bfff','#548ed6'];
     const hits = [[6,42],[20,57],[32,76]];
     function oval(x,y,w,h,color) {
@@ -112,6 +124,6 @@
   <div id="toast" class="toast" hidden><span id="toast-text"></span><button id="undo-toast">Αναίρεση</button></div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="sheet" id="sheet"></div></dialog>
   <script src="money.js?v=reserve13"></script>
-  <script src="app.js?v=water14"></script>
+  <script src="app.js?v=water15"></script>
 </body>
 </html>
